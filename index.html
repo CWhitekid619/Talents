@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mein Budget</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#070b1f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<!-- PWA-Installations-Banner (nur mobil/installierbar, einmalig) -->
+<div class="pwa-install hidden" id="pwa-install">
+  <span class="pwa-install-icon">📲</span>
+  <span class="pwa-install-text">App installieren?</span>
+  <button class="pwa-install-btn" id="pwa-install-btn">Installieren</button>
+  <button class="pwa-install-dismiss" id="pwa-install-dismiss" title="Nicht mehr anzeigen">✕</button>
+</div>
+
+<div class="app">
+
+  <!-- ════════════════════ LINKE SIDEBAR ════════════════════ -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-orb"></div>
+      <span class="logo-text">MEIN<br>BUDGET</span>
+    </div>
+
+    <nav class="side-nav">
+      <button class="side-btn active" data-page="dashboard" title="Dashboard">
+        <span class="side-icon">🏠</span><span class="side-label">Dashboard</span>
+      </button>
+      <button class="side-btn" data-page="budget" title="Budget">
+        <span class="side-icon">💰</span><span class="side-label">Budget</span>
+      </button>
+      <button class="side-btn" data-page="analyse" title="Analyse">
+        <span class="side-icon">📊</span><span class="side-label">Analyse</span>
+      </button>
+      <button class="side-btn" data-page="transaktionen" title="Transaktionen">
+        <span class="side-icon">💳</span><span class="side-label">Buchungen</span>
+      </button>
+      <button class="side-btn" data-page="ziele" title="Ziele">
+        <span class="side-icon">🎯</span><span class="side-label">Ziele</span>
+      </button>
+      <button class="side-btn" data-page="einstellungen" title="Einstellungen">
+        <span class="side-icon">⚙️</span><span class="side-label">Einstellungen</span>
+      </button>
+    </nav>
+
+    <button class="theme-toggle" id="theme-toggle" title="Light / Dark Mode">🌙</button>
+  </aside>
+
+  <!-- ════════════════════ HAUPTBEREICH ════════════════════ -->
+  <main class="main">
+
+    <header class="topbar">
+      <div class="year-nav">
+        <button class="year-arrow" id="jahr-prev" title="Vorheriges Jahr">‹</button>
+        <span class="year-label" id="jahr-label">2026</span>
+        <button class="year-arrow" id="jahr-next" title="Nächstes Jahr">›</button>
+      </div>
+      <div class="month-strip" id="month-strip"></div>
+    </header>
+
+    <div class="content">
+
+      <!-- ──────────── SEITE 1: DASHBOARD ──────────── -->
+      <section id="page-dashboard" class="page active">
+        <div class="page-head">
+          <h1>Dashboard</h1>
+          <p class="page-sub" id="dash-sub">Übersicht für Juni 2026</p>
+        </div>
+
+        <div class="grid dash-top">
+          <div class="card">
+            <div class="card-head-row">
+              <div class="card-title">Einnahmen &amp; Ausgaben</div>
+              <button class="btn-ghost btn-toggle-all" id="dash-expand-toggle">⊕ Alle aufklappen</button>
+            </div>
+            <div class="breakdown" id="breakdown"></div>
+          </div>
+
+          <div class="card glow-purple">
+            <div class="card-title">Budget-Verbrauch</div>
+            <div class="donut-wrap">
+              <canvas id="chart-donut"></canvas>
+              <div class="donut-center">
+                <div class="donut-pct" id="donut-pct">0%</div>
+                <div class="donut-label">verbraucht</div>
+              </div>
+            </div>
+            <div class="donut-legend" id="donut-legend"></div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-title">Einnahmen vs. Ausgaben — letzte 12 Monate</div>
+          <div class="chart-wrap tall"><canvas id="chart-jahr"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head-row">
+            <div class="card-title">Letzte Transaktionen</div>
+            <button class="btn-ghost" data-page="transaktionen">Alle anzeigen →</button>
+          </div>
+          <div class="tx-mini" id="dash-recent"></div>
+        </div>
+      </section>
+
+      <!-- ──────────── SEITE 2: BUDGET ──────────── -->
+      <section id="page-budget" class="page">
+        <div class="page-head budget-head">
+          <div>
+            <h1>Budget</h1>
+            <p class="page-sub" id="budget-sub">Budget-Gruppen für Juni 2026</p>
+          </div>
+          <div class="budget-head-btns">
+            <button class="btn-ghost btn-toggle-all" id="budget-expand-toggle">⊕ Alle aufklappen</button>
+            <button class="btn-secondary" id="btn-verschieben">🔀 Budget verschieben</button>
+          </div>
+        </div>
+
+        <div class="budget-uebertrag" id="budget-uebertrag" style="display:none"></div>
+
+        <div class="budget-groups" id="budget-groups"></div>
+
+        <div class="grid grid-2" id="tracking-cards"></div>
+      </section>
+
+      <!-- ──────────── SEITE 3: ANALYSE ──────────── -->
+      <section id="page-analyse" class="page">
+        <div class="page-head">
+          <h1>Analyse</h1>
+          <div class="period-tabs" id="period-tabs">
+            <button class="period-tab active" data-monate="monat">Monat</button>
+            <button class="period-tab" data-monate="3">3M</button>
+            <button class="period-tab" data-monate="6">6M</button>
+            <button class="period-tab" data-monate="12">12M</button>
+            <button class="period-tab" data-monate="jahr">Dieses Jahr</button>
+          </div>
+        </div>
+        <p class="page-sub" id="analyse-sub" style="margin:-.6rem 0 1.2rem"></p>
+
+        <div class="insights" id="insights"></div>
+
+        <div class="grid grid-2">
+          <div class="card chart-card">
+            <div class="card-title">Ausgaben pro Monat — nach Gruppe</div>
+            <div class="chart-wrap"><canvas id="chart-stacked"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <div class="card-title">Sparquote <span class="tag">Ziel: 20%</span></div>
+            <div class="chart-wrap"><canvas id="chart-sparquote"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🔍 Such-Analyse</div>
+          <p class="settings-note">Nach Monat, Gruppe, Konto filtern oder frei suchen — zeigt Summe, Anzahl und Verlauf.</p>
+          <div class="filter-bar analyse-filter">
+            <select id="as-monat"><option value="">Alle Monate</option></select>
+            <select id="as-gruppe"><option value="">Alle Gruppen</option></select>
+            <select id="as-kategorie"><option value="">Alle Kategorien</option></select>
+            <select id="as-konto"><option value="">Alle Konten</option></select>
+            <input type="text" id="analyse-suche" placeholder="🔍  Name oder Verwendungszweck…">
+            <button class="btn-ghost" id="as-reset">Zurücksetzen</button>
+          </div>
+          <div id="suche-ergebnis"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🔁 Abos</div>
+          <p class="settings-note">Kündbare Digital-Abos &amp; Handyverträge — erkannt anhand der Kategorie-Zuordnung.</p>
+          <div id="abos"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Ausgaben-Ranking — alle Kategorien</div>
+          <div id="ranking"></div>
+        </div>
+      </section>
+
+      <!-- ──────────── SEITE 4: TRANSAKTIONEN ──────────── -->
+      <section id="page-transaktionen" class="page">
+        <div class="page-head">
+          <h1>Transaktionen</h1>
+          <p class="page-sub" id="tx-count">0 Buchungen</p>
+        </div>
+
+        <div class="card filter-bar">
+          <select id="f-monat"><option value="">Alle Monate</option></select>
+          <select id="f-preset">
+            <option value="">Zeitraum: alle</option>
+            <option value="3m">Letzte 3 Monate</option>
+            <option value="6m">Letzte 6 Monate</option>
+            <option value="ytd">Dieses Jahr</option>
+            <option value="custom">Benutzerdefiniert…</option>
+          </select>
+          <input type="date" id="f-von" class="f-datum" title="Von" disabled>
+          <input type="date" id="f-bis" class="f-datum" title="Bis" disabled>
+          <select id="f-gruppe"><option value="">Alle Gruppen</option></select>
+          <select id="f-konto"><option value="">Alle Konten</option></select>
+          <input type="text" id="f-suche" placeholder="🔍  Name oder Verwendungszweck…">
+          <button class="btn-ghost" id="f-reset">Zurücksetzen</button>
+        </div>
+
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Datum</th><th>Name</th><th>Kategorie</th><th>Gruppe</th><th>Konto</th><th class="r">Betrag</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="tx-pagination"></div>
+      </section>
+
+      <!-- ──────────── SEITE 5: ZIELE ──────────── -->
+      <section id="page-ziele" class="page">
+        <div class="page-head">
+          <h1>Ziele</h1>
+        </div>
+        <div class="goals" id="goals"></div>
+      </section>
+
+      <!-- ──────────── SEITE 6: EINSTELLUNGEN ──────────── -->
+      <section id="page-einstellungen" class="page">
+        <div class="page-head">
+          <h1>Einstellungen</h1>
+        </div>
+
+        <div class="card">
+          <div class="card-title">💰 Budget-Limits &amp; Rollover</div>
+          <div class="budget-settings" id="budget-settings"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🗂️ Kategorie-Zuordnung</div>
+          <p class="settings-note">Finanzguru-Kategorie → Budget-Gruppe.</p>
+          <div class="table-card inner">
+            <table>
+              <thead><tr><th>Hauptkategorie</th><th>Unterkategorie</th><th>Budget-Gruppe</th></tr></thead>
+              <tbody id="mapping-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card mini-card">
+            <div class="card-title">📤 Finanzguru-Import</div>
+            <div class="drop-zone mini" id="drop-zone">
+              <span class="drop-icon">📂</span>
+              <span><strong>XLSX hier ablegen</strong> oder klicken</span>
+            </div>
+            <input type="file" id="import-file" accept=".xlsx,.xls" style="display:none">
+            <div id="import-status"></div>
+          </div>
+
+          <div class="card mini-card">
+            <div class="card-title">💾 Backup</div>
+            <div class="btn-row">
+              <button class="btn-secondary" id="backup-export">Export</button>
+              <button class="btn-secondary" id="backup-import">Import</button>
+              <button class="btn-danger" id="daten-loeschen">Löschen</button>
+            </div>
+            <input type="file" id="backup-file" accept=".json" style="display:none">
+            <p class="settings-note" id="daten-stats" style="margin:.6rem 0 0"></p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ════════════════════ RECHTE SIDEBAR ════════════════════ -->
+  <aside class="rightbar">
+    <div class="credit-card" id="cc-visual">
+      <div class="cc-glow"></div>
+      <div class="cc-kreuz">✝</div>
+      <div class="cc-vers">„Mein Gott aber wird all eurem Mangel abhelfen nach seinem Reichtum in Herrlichkeit in Christus Jesus.“</div>
+      <div class="cc-vers-ref">Philipper 4,19</div>
+    </div>
+
+    <div class="balance-line">
+      <span id="rb-balance-label">Nettovermögen</span>
+      <strong id="rb-balance">€0</strong>
+    </div>
+
+    <div class="quick-stats" id="quick-stats"></div>
+
+    <div class="rb-section-title">Konten</div>
+    <div class="konten-list" id="konten-list"></div>
+  </aside>
+
+</div>
+
+<!-- TRANSAKTIONS-DETAIL MODAL -->
+<div class="modal-overlay hidden" id="modal-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modal-title">Transaktion</h3>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot">
+      <button class="btn-secondary" id="modal-verknuepfen">🔗 Verknüpfen</button>
+      <button class="btn-primary" id="modal-ok">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- STARTKONTOSTAND DIALOG (erster Import) -->
+<div class="modal-overlay hidden" id="startstand-overlay">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-head">
+      <h3>🏦 Startkontostand setzen</h3>
+    </div>
+    <div class="modal-body" id="startstand-body"></div>
+    <div class="modal-foot">
+      <button class="btn-secondary" id="startstand-abbrechen">Abbrechen</button>
+      <button class="btn-primary" id="startstand-bestaetigen">✅ Bestätigen &amp; Importieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- BUDGET VERSCHIEBEN DIALOG -->
+<div class="modal-overlay hidden" id="verschieben-overlay">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-head">
+      <h3>🔀 Budget verschieben</h3>
+      <button class="modal-close" id="verschieben-close">✕</button>
+    </div>
+    <div class="modal-body" id="verschieben-body"></div>
+    <div class="modal-foot">
+      <button class="btn-secondary" id="verschieben-abbrechen">Abbrechen</button>
+      <button class="btn-primary" id="verschieben-bestaetigen">Verschieben</button>
+    </div>
+  </div>
+</div>
+
+<!-- KATEGORIE ALS BUDGET DIALOG -->
+<div class="modal-overlay hidden" id="katbudget-overlay">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-head">
+      <h3>➕ Kategorie als Budget</h3>
+      <button class="modal-close" id="katbudget-close">✕</button>
+    </div>
+    <div class="modal-body" id="katbudget-body"></div>
+    <div class="modal-foot">
+      <button class="btn-secondary" id="katbudget-abbrechen">Abbrechen</button>
+      <button class="btn-primary" id="katbudget-bestaetigen">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
